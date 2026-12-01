@@ -4832,7 +4832,18 @@ async function load({wasm, archive}) {
       if (!response.ok) throw Error('语音资源未下载完成');
       return response.arrayBuffer();
     };
-    [wasm, archive] = await Promise.all([fetchBytes('engine.wasm'), fetchBytes('mandarin.bin')]);
+    async function readArchive(){
+      const response=await fetch(new URL('parts.json',self.location.href));
+      if(!response.ok)throw Error('语音清单未下载完成');
+      const {bytes,parts}=await response.json();
+      const result=new Uint8Array(bytes);
+      for(let i=0,offset=0;i<parts.length;i+=4){
+        const group=await Promise.all(parts.slice(i,i+4).map(fetchBytes));
+        for(const part of group){result.set(new Uint8Array(part),offset);offset+=part.byteLength;}
+      }
+      return result.buffer;
+    }
+    [wasm, archive] = await Promise.all([fetchBytes('engine.wasm'), readArchive()]);
   }
   engine = await LoadVosk({wasmBinary: wasm, print: () => {}, printErr: () => {}});
   engine.SetLogLevel(-1);
